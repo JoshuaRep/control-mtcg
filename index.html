@@ -1,0 +1,1329 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>Control MTCG · Planta</title>
+  <!-- SheetJS para exportación directa a Excel (.xlsx) con respaldo automático a CSV offline -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --card-border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --green: #22c55e;
+      --red: #ef4444;
+    }
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+    body {
+      margin: 0;
+      padding: 10px 10px 86px 10px;
+      background-color: var(--bg);
+      color: var(--text);
+    }
+    /* Header */
+    .header {
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      margin-bottom: 10px;
+    }
+    .header-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+    }
+    .app-title {
+      font-size: 16px;
+      font-weight: 800;
+      letter-spacing: 0.3px;
+      color: #fff;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+    }
+    .date-badge {
+      font-size: 12px;
+      font-weight: 600;
+      background: #0f172a;
+      color: var(--accent);
+      padding: 4px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--card-border);
+    }
+    .selector-group {
+      margin-top: 6px;
+    }
+    .selector-label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: var(--muted);
+      margin-bottom: 4px;
+      display: block;
+      font-weight: 700;
+    }
+    .pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .pill {
+      background: #0f172a;
+      color: var(--muted);
+      border: 1px solid var(--card-border);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .pill.active {
+      background: var(--accent);
+      color: #0f172a;
+      border-color: var(--accent);
+    }
+    .pill.active-snk {
+      background: #e11d48;
+      color: #fff;
+      border-color: #fb7185;
+    }
+
+    /* Section Containers */
+    .section-box {
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      border-radius: 12px;
+      padding: 10px;
+      margin-bottom: 10px;
+    }
+    .grid-headers {
+      display: grid;
+      grid-template-columns: 58px 1fr 1fr 82px;
+      gap: 6px;
+      text-align: center;
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--muted);
+      letter-spacing: 0.4px;
+      margin-bottom: 8px;
+      padding-bottom: 4px;
+      border-bottom: 1px solid var(--card-border);
+    }
+
+    /* Forklift Row */
+    .mtcg-row {
+      display: grid;
+      grid-template-columns: 58px 1fr 1fr 82px;
+      gap: 6px;
+      align-items: center;
+      padding: 9px 0;
+      border-bottom: 1px solid rgba(51, 65, 85, 0.6);
+    }
+    .mtcg-row:last-child {
+      border-bottom: none;
+      padding-bottom: 2px;
+    }
+    .mtcg-id-btn {
+      background: #0f172a;
+      border: 1.5px solid var(--card-border);
+      border-radius: 10px;
+      height: 66px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      padding: 2px;
+    }
+    .mtcg-id-btn:active {
+      transform: scale(0.96);
+    }
+    .mtcg-num {
+      font-size: 18px;
+      font-weight: 900;
+      color: #fff;
+      line-height: 1.1;
+    }
+    .mtcg-alias {
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--accent);
+      max-width: 52px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .mtcg-trips {
+      font-size: 9px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    /* Semaphore + Action Button */
+    .action-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+    .led {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      border: 2px solid #475569;
+      background: #0f172a;
+      transition: all 0.15s ease;
+    }
+    .led.green-on {
+      background: var(--green);
+      border-color: #bbf7d0;
+      box-shadow: 0 0 12px var(--green);
+    }
+    .led.red-on {
+      background: var(--red);
+      border-color: #fecaca;
+      box-shadow: 0 0 12px var(--red);
+    }
+    .btn-time {
+      width: 100%;
+      height: 44px;
+      border-radius: 8px;
+      border: none;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.4px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.1s ease;
+    }
+    .btn-time:active {
+      transform: scale(0.95);
+    }
+    .btn-start {
+      background: #166534;
+      color: #dcfce7;
+      border: 1px solid #22c55e;
+    }
+    .btn-start.running {
+      background: #0f172a;
+      color: var(--green);
+      border: 1.5px solid var(--green);
+    }
+    .btn-end {
+      background: #334155;
+      color: #94a3b8;
+      border: 1px solid #475569;
+    }
+    .btn-end.ready {
+      background: #991b1b;
+      color: #fee2e2;
+      border: 1px solid var(--red);
+    }
+    .btn-end.stopped {
+      background: #0f172a;
+      color: var(--red);
+      border: 1.5px solid var(--red);
+    }
+    .btn-subtext {
+      font-size: 9px;
+      font-weight: 600;
+      opacity: 0.9;
+    }
+
+    /* Duration + Save Column */
+    .dur-col {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      height: 66px;
+      justify-content: space-between;
+    }
+    .dur-box {
+      background: #0f172a;
+      border: 1px solid var(--card-border);
+      border-radius: 8px;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 2px;
+    }
+    .dur-val {
+      font-size: 14px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      color: #f8fafc;
+    }
+    .dur-label {
+      font-size: 8px;
+      color: var(--muted);
+    }
+    .btn-save-row {
+      width: 100%;
+      height: 24px;
+      border-radius: 6px;
+      border: 1px solid #475569;
+      background: #1e293b;
+      color: #64748b;
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.3px;
+      cursor: pointer;
+    }
+    .btn-save-row.ready-save {
+      background: var(--accent);
+      color: #0f172a;
+      border-color: var(--accent);
+    }
+    .btn-save-row:active {
+      transform: scale(0.95);
+    }
+
+    .row-controls {
+      display: flex;
+      justify-content: space-between;
+      margin-top: 8px;
+      padding-top: 6px;
+      border-top: 1px dashed var(--card-border);
+    }
+    .btn-mini {
+      background: transparent;
+      color: var(--accent);
+      border: 1px solid var(--card-border);
+      border-radius: 6px;
+      padding: 5px 10px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    /* Downtime / Line Stoppage Section */
+    .downtime-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+    }
+    .downtime-title {
+      font-size: 13px;
+      font-weight: 800;
+      color: #f8fafc;
+    }
+    .downtime-total {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--accent);
+      background: #0f172a;
+      padding: 3px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--card-border);
+    }
+    .downtime-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr 86px;
+      gap: 8px;
+      align-items: center;
+    }
+
+    /* Observations Section */
+    .obs-title {
+      font-size: 13px;
+      font-weight: 800;
+      margin-bottom: 6px;
+      display: block;
+    }
+    .obs-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin-bottom: 8px;
+    }
+    .chip {
+      background: #0f172a;
+      border: 1px solid var(--card-border);
+      color: #cbd5e1;
+      border-radius: 6px;
+      padding: 4px 8px;
+      font-size: 11px;
+      cursor: pointer;
+    }
+    .chip:active {
+      background: var(--accent);
+      color: #0f172a;
+    }
+    .obs-input-row {
+      display: flex;
+      gap: 6px;
+    }
+    textarea {
+      width: 100%;
+      background: #0f172a;
+      border: 1px solid var(--card-border);
+      border-radius: 8px;
+      color: #fff;
+      padding: 8px;
+      font-size: 13px;
+      resize: none;
+      height: 54px;
+    }
+    .btn-save-obs {
+      background: var(--accent);
+      color: #0f172a;
+      border: none;
+      border-radius: 8px;
+      padding: 0 12px;
+      font-weight: 800;
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    /* Fixed Bottom Bar */
+    .bottom-bar {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: #0b1120;
+      border-top: 1px solid var(--card-border);
+      padding: 10px;
+      display: grid;
+      grid-template-columns: 1fr 1.1fr 1fr;
+      gap: 6px;
+      z-index: 50;
+    }
+    .btn-footer {
+      height: 44px;
+      border-radius: 10px;
+      border: none;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+    }
+    .btn-logs {
+      background: var(--card);
+      color: #fff;
+      border: 1px solid var(--card-border);
+    }
+    .btn-export-xlsx {
+      background: #10b981;
+      color: #052e16;
+    }
+    .btn-export-csv {
+      background: #38bdf8;
+      color: #0f172a;
+    }
+
+    /* Modal */
+    .modal-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.85);
+      z-index: 100;
+      padding: 14px;
+      overflow-y: auto;
+    }
+    .modal-backdrop.open {
+      display: block;
+    }
+    .modal-card {
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      border-radius: 12px;
+      padding: 14px;
+      max-width: 540px;
+      margin: 0 auto;
+    }
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      border-bottom: 1px solid var(--card-border);
+      padding-bottom: 8px;
+    }
+    .log-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 11px;
+      margin-bottom: 12px;
+    }
+    .log-table th, .log-table td {
+      border-bottom: 1px solid var(--card-border);
+      padding: 6px 4px;
+      text-align: left;
+    }
+    .log-table th {
+      color: var(--muted);
+    }
+    .btn-del {
+      background: #7f1d1d;
+      color: #fecaca;
+      border: none;
+      border-radius: 4px;
+      padding: 2px 6px;
+      font-size: 10px;
+      cursor: pointer;
+    }
+    .toast {
+      position: fixed;
+      top: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #10b981;
+      color: #052e16;
+      font-weight: 800;
+      font-size: 12px;
+      padding: 8px 14px;
+      border-radius: 20px;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.4);
+      z-index: 200;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+
+  <div id="toast" class="toast"></div>
+
+  <!-- ENCABEZADO: NOMBRE, FECHA, LÍNEA Y BEBIDA ACTIVA (SNK) -->
+  <div class="header">
+    <div class="header-top">
+      <div class="app-title" onclick="editarTitulo()">
+        <span>🚜</span>
+        <span id="appTitleText">Control Flujo MTCG</span>
+      </div>
+      <div class="date-badge" id="todayDate">--/--/----</div>
+    </div>
+
+    <div class="selector-group">
+      <span class="selector-label">Línea de Producción</span>
+      <div class="pills" id="linePills"></div>
+    </div>
+
+    <div class="selector-group" style="margin-top: 8px;">
+      <span class="selector-label">Bebida / Carga Activa (SNK)</span>
+      <div class="pills" id="snkPills"></div>
+    </div>
+  </div>
+
+  <!-- TABLA DE MONTACARGAS -->
+  <div class="section-box">
+    <div class="grid-headers">
+      <div>MTCG</div>
+      <div>INICIO</div>
+      <div>FIN</div>
+      <div>DURACIÓN</div>
+    </div>
+    <div id="mtcgContainer"></div>
+    <div class="row-controls">
+      <button class="btn-mini" onclick="addForklift()">+ Agregar MTCG</button>
+      <button class="btn-mini" style="color: #94a3b8;" onclick="removeForklift()">- Quitar último</button>
+    </div>
+  </div>
+
+  <!-- TIEMPO POR FALTA DE MONTACARGA (BLOQUEO PALETIZADORA) -->
+  <div class="section-box">
+    <div class="downtime-header">
+      <span class="downtime-title">Tiempo por falta de montacarga</span>
+      <span class="downtime-total" id="downtimeTotalBadge">Total: 0.0 min</span>
+    </div>
+    <div class="downtime-grid">
+      <div class="action-col">
+        <div class="led" id="dtLedStart"></div>
+        <button class="btn-time btn-start" id="dtBtnStart" onclick="startDowntime()">
+          <span>INICIO</span>
+          <span class="btn-subtext" id="dtStartSub">Línea llena</span>
+        </button>
+      </div>
+      <div class="action-col">
+        <div class="led" id="dtLedEnd"></div>
+        <button class="btn-time btn-end" id="dtBtnEnd" onclick="endDowntime()">
+          <span>FIN</span>
+          <span class="btn-subtext" id="dtEndSub">Liberada</span>
+        </button>
+      </div>
+      <div class="dur-col">
+        <div class="dur-box">
+          <div class="dur-val" id="dtTimer">00:00</div>
+          <div class="dur-label" id="dtStatusLabel">En espera</div>
+        </div>
+        <button class="btn-save-row" id="dtBtnSave" onclick="saveDowntime()">GUARDAR</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- OBSERVACIONES -->
+  <div class="section-box">
+    <span class="obs-title">📝 Observaciones de Línea</span>
+    <div class="obs-chips">
+      <span class="chip" onclick="appendChip('Falla mecánica en línea')">+ Falla línea</span>
+      <span class="chip" onclick="appendChip('Caída de carga / pallet')">+ Caída de carga</span>
+      <span class="chip" onclick="appendChip('Cambio de formato / bebida')">+ Cambio formato</span>
+      <span class="chip" onclick="appendChip('Congestión en bodega')">+ Bodega llena</span>
+    </div>
+    <div class="obs-input-row">
+      <textarea id="obsText" placeholder="Escribe cualquier novedad puntual y presiona Guardar..."></textarea>
+      <button class="btn-save-obs" onclick="saveObservation()">Guardar<br>Nota</button>
+    </div>
+  </div>
+
+  <!-- BARRA INFERIOR FIJA -->
+  <div class="bottom-bar">
+    <button class="btn-footer btn-logs" onclick="openModal()">
+      <span>📋 Datos</span>
+      <span id="totalCountBadge">(0)</span>
+    </button>
+    <button class="btn-footer btn-export-xlsx" onclick="exportExcel()">
+      <span>📥 Excel</span>
+    </button>
+    <button class="btn-footer btn-export-csv" onclick="exportCSV()">
+      <span>📄 CSV</span>
+    </button>
+  </div>
+
+  <!-- MODAL DE AUDITORÍA DE DATOS -->
+  <div class="modal-backdrop" id="dataModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <strong style="font-size: 15px;">Registros del Turno (<span id="modalDate"></span>)</strong>
+        <button class="btn-mini" onclick="closeModal()">Cerrar ✕</button>
+      </div>
+
+      <div style="font-size: 12px; font-weight: 800; color: var(--accent); margin-bottom: 4px;">Viajes Guardados</div>
+      <div style="overflow-x: auto;">
+        <table class="log-table">
+          <thead>
+            <tr>
+              <th>Línea</th>
+              <th>MTCG</th>
+              <th>#</th>
+              <th>Inicio</th>
+              <th>Fin</th>
+              <th>Min</th>
+              <th>SNK</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="tripsTableBody"></tbody>
+        </table>
+      </div>
+
+      <div style="font-size: 12px; font-weight: 800; color: var(--accent); margin-bottom: 4px;">Paradas por Falta de MTCG</div>
+      <div style="overflow-x: auto;">
+        <table class="log-table">
+          <thead>
+            <tr>
+              <th>Línea</th>
+              <th>Inicio</th>
+              <th>Fin</th>
+              <th>Min</th>
+              <th>SNK</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="downtimeTableBody"></tbody>
+        </table>
+      </div>
+
+      <div style="font-size: 12px; font-weight: 800; color: #cbd5e1; margin-bottom: 4px;">Observaciones</div>
+      <div id="obsListBody" style="font-size: 12px; color: #e2e8f0; margin-bottom: 14px;"></div>
+
+      <button class="btn-footer" style="width: 100%; background: #7f1d1d; color: #fecaca; height: 38px; font-size: 12px;" onclick="resetAllData()">
+        🗑️ Iniciar Nuevo Turno (Borrar todo)
+      </button>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'coca_mtcg_tracker_v2';
+
+    // Estados posibles por fila: 'idle' (listo), 'running' (verde encendido), 'stopped' (rojo encendido, esperando GUARDAR)
+    let state = {
+      appTitle: 'Control Flujo MTCG',
+      dateStr: getTodayFormatted(),
+      lines: ['Línea 8', 'Línea 10'],
+      activeLine: 'Línea 8',
+      snks: ['Coca Cola', 'Sprite', 'Jugos del Valle', 'Dasani', 'Vacío'],
+      activeSnk: 'Coca Cola',
+      forklifts: [
+        { id: 1, alias: '', status: 'idle', startTs: null, endTs: null },
+        { id: 2, alias: '', status: 'idle', startTs: null, endTs: null },
+        { id: 3, alias: '', status: 'idle', startTs: null, endTs: null },
+        { id: 4, alias: '', status: 'idle', startTs: null, endTs: null }
+      ],
+      downtime: {
+        status: 'idle',
+        startTs: null,
+        endTs: null
+      },
+      trips: [],
+      downtimes: [],
+      observations: []
+    };
+
+    function getTodayFormatted() {
+      const now = new Date();
+      const d = String(now.getDate()).padStart(2, '0');
+      const m = String(now.getMonth() + 1).padStart(2, '0');
+      const y = now.getFullYear();
+      return `${d}/${m}/${y}`;
+    }
+
+    function formatClock(ts) {
+      const d = new Date(ts);
+      return d.toTimeString().split(' ')[0];
+    }
+
+    function formatMMSS(totalSec) {
+      const s = Math.max(0, Math.floor(totalSec));
+      const mins = String(Math.floor(s / 60)).padStart(2, '0');
+      const secs = String(s % 60).padStart(2, '0');
+      return `${mins}:${secs}`;
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.style.display = 'block';
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => { t.style.display = 'none'; }, 2200);
+    }
+
+    function vibrate(ms = 45) {
+      if (navigator.vibrate) navigator.vibrate(ms);
+    }
+
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      updateBadges();
+    }
+
+    function loadState() {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        try {
+          const parsed = JSON.parse(raw);
+          state = { ...state, ...parsed };
+          state.dateStr = getTodayFormatted();
+        } catch (e) {}
+      }
+    }
+
+    function editarTitulo() {
+      const nuevo = prompt('Nombre de la hoja / turno:', state.appTitle);
+      if (nuevo && nuevo.trim()) {
+        state.appTitle = nuevo.trim();
+        document.getElementById('appTitleText').textContent = state.appTitle;
+        saveState();
+      }
+    }
+
+    function renderSelectors() {
+      document.getElementById('appTitleText').textContent = state.appTitle;
+      document.getElementById('todayDate').textContent = state.dateStr;
+
+      const lineDiv = document.getElementById('linePills');
+      lineDiv.innerHTML = '';
+      state.lines.forEach(l => {
+        const btn = document.createElement('button');
+        btn.className = 'pill' + (state.activeLine === l ? ' active' : '');
+        btn.textContent = l;
+        btn.onclick = () => {
+          state.activeLine = l;
+          vibrate(25);
+          renderSelectors();
+          saveState();
+        };
+        lineDiv.appendChild(btn);
+      });
+      const addLineBtn = document.createElement('button');
+      addLineBtn.className = 'pill';
+      addLineBtn.textContent = '+ Línea';
+      addLineBtn.onclick = () => {
+        const nl = prompt('Nombre de la línea (ej. Línea 5):');
+        if (nl && nl.trim()) {
+          state.lines.push(nl.trim());
+          state.activeLine = nl.trim();
+          renderSelectors();
+          saveState();
+        }
+      };
+      lineDiv.appendChild(addLineBtn);
+
+      const snkDiv = document.getElementById('snkPills');
+      snkDiv.innerHTML = '';
+      state.snks.forEach(s => {
+        const btn = document.createElement('button');
+        btn.className = 'pill' + (state.activeSnk === s ? ' active-snk' : '');
+        btn.textContent = s;
+        btn.onclick = () => {
+          state.activeSnk = s;
+          vibrate(25);
+          renderSelectors();
+          saveState();
+        };
+        snkDiv.appendChild(btn);
+      });
+      const addSnkBtn = document.createElement('button');
+      addSnkBtn.className = 'pill';
+      addSnkBtn.textContent = '+ Bebida';
+      addSnkBtn.onclick = () => {
+        const ns = prompt('Nombre de la bebida (ej. Fanta 2L):');
+        if (ns && ns.trim()) {
+          state.snks.push(ns.trim());
+          state.activeSnk = ns.trim();
+          renderSelectors();
+          saveState();
+        }
+      };
+      snkDiv.appendChild(addSnkBtn);
+    }
+
+    function setForkliftAlias(idx) {
+      const fk = state.forklifts[idx];
+      const val = prompt(`Código o apodo para Montacarga ${fk.id} (ej. MC-14):`, fk.alias || '');
+      if (val !== null) {
+        fk.alias = val.trim();
+        renderForklifts();
+        saveState();
+      }
+    }
+
+    function addForklift() {
+      const nextId = state.forklifts.length + 1;
+      state.forklifts.push({ id: nextId, alias: '', status: 'idle', startTs: null, endTs: null });
+      renderForklifts();
+      saveState();
+    }
+
+    function removeForklift() {
+      if (state.forklifts.length <= 1) return;
+      const last = state.forklifts[state.forklifts.length - 1];
+      if (last.status !== 'idle') {
+        alert('Finaliza y guarda primero el viaje de ese montacarga.');
+        return;
+      }
+      state.forklifts.pop();
+      renderForklifts();
+      saveState();
+    }
+
+    function startTrip(idx) {
+      const fk = state.forklifts[idx];
+      if (fk.status === 'running') {
+        showToast(`MTCG ${fk.id} ya está iniciado (luz verde activa)`);
+        return;
+      }
+      if (fk.status === 'stopped') {
+        if (confirm(`MTCG ${fk.id} tiene un viaje detenido sin guardar. ¿Deseas GUARDARLO antes de iniciar uno nuevo?`)) {
+          saveTrip(idx);
+        } else {
+          fk.status = 'idle';
+          fk.startTs = null;
+          fk.endTs = null;
+        }
+      }
+      fk.status = 'running';
+      fk.startTs = Date.now();
+      fk.endTs = null;
+      vibrate(50);
+      renderForklifts();
+      saveState();
+    }
+
+    function endTrip(idx) {
+      const fk = state.forklifts[idx];
+      if (fk.status === 'idle') {
+        showToast(`Presiona INICIO primero en MTCG ${fk.id}`);
+        return;
+      }
+      if (fk.status === 'stopped') {
+        showToast(`Ya está detenido. Presiona GUARDAR para almacenar`);
+        return;
+      }
+      fk.endTs = Date.now();
+      fk.status = 'stopped';
+      vibrate([40, 40]);
+      renderForklifts();
+      saveState();
+    }
+
+    function saveTrip(idx) {
+      const fk = state.forklifts[idx];
+      if (fk.status !== 'stopped' || !fk.startTs || !fk.endTs) {
+        showToast(`Presiona INICIO y luego FIN antes de guardar`);
+        return;
+      }
+      const durationSec = Math.max(1, Math.round((fk.endTs - fk.startTs) / 1000));
+      const durationMin = Number((durationSec / 60).toFixed(2));
+      const mtcgLabel = fk.alias ? `${fk.id} (${fk.alias})` : `Montacarga ${fk.id}`;
+      const existingCount = state.trips.filter(t => t.mtcgId === fk.id).length;
+
+      state.trips.push({
+        id: Date.now() + Math.random(),
+        linea: state.activeLine,
+        mtcgId: fk.id,
+        mtcgLabel: mtcgLabel,
+        viaje: existingCount + 1,
+        inicio: formatClock(fk.startTs),
+        fin: formatClock(fk.endTs),
+        duracionMin: durationMin,
+        duracionSec: durationSec,
+        snk: state.activeSnk
+      });
+
+      fk.status = 'idle';
+      fk.startTs = null;
+      fk.endTs = null;
+      vibrate(60);
+      showToast(`Viaje #${existingCount + 1} guardado (${durationMin} min)`);
+      renderForklifts();
+      saveState();
+    }
+
+    function renderForklifts() {
+      const container = document.getElementById('mtcgContainer');
+      container.innerHTML = '';
+      const now = Date.now();
+
+      state.forklifts.forEach((fk, idx) => {
+        const tripCount = state.trips.filter(t => t.mtcgId === fk.id).length;
+        const isRunning = fk.status === 'running';
+        const isStopped = fk.status === 'stopped';
+
+        const row = document.createElement('div');
+        row.className = 'mtcg-row';
+
+        // Col 1: MTCG ID + Apodo
+        const idBtn = document.createElement('div');
+        idBtn.className = 'mtcg-id-btn';
+        idBtn.onclick = () => setForkliftAlias(idx);
+        idBtn.innerHTML = `
+          <span class="mtcg-num">${fk.id}</span>
+          <span class="mtcg-alias">${fk.alias ? fk.alias : '+ código'}</span>
+          <span class="mtcg-trips">${tripCount} viajes</span>
+        `;
+
+        // Col 2: INICIO + Semáforo Verde
+        const startCol = document.createElement('div');
+        startCol.className = 'action-col';
+        startCol.innerHTML = `
+          <div class="led ${isRunning ? 'green-on' : ''}"></div>
+          <button class="btn-time btn-start ${isRunning ? 'running' : ''}" onclick="startTrip(${idx})">
+            <span>INICIO</span>
+            <span class="btn-subtext">${(isRunning || isStopped) && fk.startTs ? formatClock(fk.startTs) : 'Listo'}</span>
+          </button>
+        `;
+
+        // Col 3: FIN + Semáforo Rojo
+        const endCol = document.createElement('div');
+        endCol.className = 'action-col';
+        endCol.innerHTML = `
+          <div class="led ${isStopped ? 'red-on' : ''}"></div>
+          <button class="btn-time btn-end ${isRunning ? 'ready' : (isStopped ? 'stopped' : '')}" onclick="endTrip(${idx})">
+            <span>FIN</span>
+            <span class="btn-subtext">${isStopped && fk.endTs ? formatClock(fk.endTs) : (isRunning ? 'Detener' : '—')}</span>
+          </button>
+        `;
+
+        // Col 4: DURACIÓN + Botón GUARDAR
+        const durCol = document.createElement('div');
+        durCol.className = 'dur-col';
+        let durText = '00:00';
+        let subLabel = 'min:seg';
+
+        if (isRunning && fk.startTs) {
+          durText = formatMMSS((now - fk.startTs) / 1000);
+          subLabel = 'Contando';
+        } else if (isStopped && fk.startTs && fk.endTs) {
+          const sec = Math.max(1, Math.round((fk.endTs - fk.startTs) / 1000));
+          durText = formatMMSS(sec);
+          subLabel = (sec / 60).toFixed(2) + ' min';
+        }
+
+        durCol.innerHTML = `
+          <div class="dur-box">
+            <div class="dur-val" id="timer-fk-${idx}">${durText}</div>
+            <div class="dur-label">${subLabel}</div>
+          </div>
+          <button class="btn-save-row ${isStopped ? 'ready-save' : ''}" onclick="saveTrip(${idx})">GUARDAR</button>
+        `;
+
+        row.appendChild(idBtn);
+        row.appendChild(startCol);
+        row.appendChild(endCol);
+        row.appendChild(durCol);
+        container.appendChild(row);
+      });
+    }
+
+    // Downtime (Falta de montacarga) con la misma lógica semáforo + guardar
+    function startDowntime() {
+      const dt = state.downtime;
+      if (dt.status === 'running') {
+        showToast('El conteo de parada ya está iniciado');
+        return;
+      }
+      if (dt.status === 'stopped') {
+        if (confirm('Hay una parada detenida sin guardar. ¿Deseas GUARDARLA antes de iniciar otra?')) {
+          saveDowntime();
+        }
+      }
+      dt.status = 'running';
+      dt.startTs = Date.now();
+      dt.endTs = null;
+      vibrate(50);
+      renderDowntime();
+      saveState();
+    }
+
+    function endDowntime() {
+      const dt = state.downtime;
+      if (dt.status === 'idle') {
+        showToast('Presiona INICIO cuando la línea se llene');
+        return;
+      }
+      if (dt.status === 'stopped') {
+        showToast('Ya está detenido. Presiona GUARDAR');
+        return;
+      }
+      dt.endTs = Date.now();
+      dt.status = 'stopped';
+      vibrate([40, 40]);
+      renderDowntime();
+      saveState();
+    }
+
+    function saveDowntime() {
+      const dt = state.downtime;
+      if (dt.status !== 'stopped' || !dt.startTs || !dt.endTs) {
+        showToast('Presiona INICIO y luego FIN antes de guardar');
+        return;
+      }
+      const sec = Math.max(1, Math.round((dt.endTs - dt.startTs) / 1000));
+      const min = Number((sec / 60).toFixed(2));
+
+      state.downtimes.push({
+        id: Date.now() + Math.random(),
+        linea: state.activeLine,
+        inicio: formatClock(dt.startTs),
+        fin: formatClock(dt.endTs),
+        duracionMin: min,
+        snk: state.activeSnk
+      });
+
+      dt.status = 'idle';
+      dt.startTs = null;
+      dt.endTs = null;
+      vibrate(60);
+      showToast(`Parada guardada: ${min} min`);
+      renderDowntime();
+      saveState();
+    }
+
+    function renderDowntime() {
+      const now = Date.now();
+      const dt = state.downtime;
+      const isRun = dt.status === 'running';
+      const isStop = dt.status === 'stopped';
+
+      document.getElementById('dtLedStart').className = 'led' + (isRun ? ' green-on' : '');
+      document.getElementById('dtLedEnd').className = 'led' + (isStop ? ' red-on' : '');
+
+      const btnStart = document.getElementById('dtBtnStart');
+      btnStart.className = 'btn-time btn-start' + (isRun ? ' running' : '');
+      document.getElementById('dtStartSub').textContent = (isRun || isStop) && dt.startTs ? formatClock(dt.startTs) : 'Línea llena';
+
+      const btnEnd = document.getElementById('dtBtnEnd');
+      btnEnd.className = 'btn-time btn-end' + (isRun ? ' ready' : (isStop ? ' stopped' : ''));
+      document.getElementById('dtEndSub').textContent = isStop && dt.endTs ? formatClock(dt.endTs) : 'Liberada';
+
+      const timerEl = document.getElementById('dtTimer');
+      const labelEl = document.getElementById('dtStatusLabel');
+      const saveBtn = document.getElementById('dtBtnSave');
+
+      if (isRun && dt.startTs) {
+        timerEl.textContent = formatMMSS((now - dt.startTs) / 1000);
+        labelEl.textContent = 'Contando';
+        saveBtn.className = 'btn-save-row';
+      } else if (isStop && dt.startTs && dt.endTs) {
+        const sec = Math.max(1, Math.round((dt.endTs - dt.startTs) / 1000));
+        timerEl.textContent = formatMMSS(sec);
+        labelEl.textContent = (sec / 60).toFixed(2) + ' min';
+        saveBtn.className = 'btn-save-row ready-save';
+      } else {
+        timerEl.textContent = '00:00';
+        labelEl.textContent = 'En espera';
+        saveBtn.className = 'btn-save-row';
+      }
+
+      const totalMin = state.downtimes.reduce((acc, d) => acc + d.duracionMin, 0);
+      document.getElementById('downtimeTotalBadge').textContent = `Total: ${totalMin.toFixed(1)} min`;
+    }
+
+    // Observations
+    function appendChip(text) {
+      const ta = document.getElementById('obsText');
+      ta.value = ta.value ? `${ta.value}; ${text}` : text;
+      vibrate(20);
+    }
+
+    function saveObservation() {
+      const ta = document.getElementById('obsText');
+      const txt = ta.value.trim();
+      if (!txt) {
+        showToast('Escribe una observación primero');
+        return;
+      }
+      state.observations.push({
+        id: Date.now() + Math.random(),
+        hora: formatClock(Date.now()),
+        linea: state.activeLine,
+        snk: state.activeSnk,
+        nota: txt
+      });
+      ta.value = '';
+      vibrate(40);
+      showToast('Observación guardada');
+      saveState();
+    }
+
+    function updateBadges() {
+      const total = state.trips.length + state.downtimes.length;
+      document.getElementById('totalCountBadge').textContent = `(${total})`;
+    }
+
+    // Live Tick every 500ms (solo actualiza los que estén en 'running')
+    setInterval(() => {
+      const now = Date.now();
+      state.forklifts.forEach((fk, idx) => {
+        if (fk.status === 'running' && fk.startTs) {
+          const el = document.getElementById(`timer-fk-${idx}`);
+          if (el) {
+            el.textContent = formatMMSS((now - fk.startTs) / 1000);
+          }
+        }
+      });
+
+      if (state.downtime.status === 'running' && state.downtime.startTs) {
+        document.getElementById('dtTimer').textContent = formatMMSS((now - state.downtime.startTs) / 1000);
+      }
+    }, 500);
+
+    // Modal & Audit
+    function openModal() {
+      document.getElementById('modalDate').textContent = state.dateStr;
+      const tb = document.getElementById('tripsTableBody');
+      tb.innerHTML = state.trips.length ? '' : '<tr><td colspan="8" style="color:#64748b;">Sin viajes guardados aún</td></tr>';
+      state.trips.slice().reverse().forEach(t => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td>${t.linea}</td>
+          <td>${t.mtcgLabel}</td>
+          <td>${t.viaje}</td>
+          <td>${t.inicio}</td>
+          <td>${t.fin}</td>
+          <td><strong>${t.duracionMin}</strong></td>
+          <td>${t.snk}</td>
+          <td><button class="btn-del" onclick="deleteTrip(${t.id})">✕</button></td>
+        `;
+        tb.appendChild(tr);
+      });
+
+      const dtb = document.getElementById('downtimeTableBody');
+      dtb.innerHTML = state.downtimes.length ? '' : '<tr><td colspan="6" style="color:#64748b;">Sin paradas guardadas</td></tr>';
+      state.downtimes.slice().reverse().forEach(d => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td>${d.linea}</td>
+          <td>${d.inicio}</td>
+          <td>${d.fin}</td>
+          <td><strong>${d.duracionMin}</strong></td>
+          <td>${d.snk}</td>
+          <td><button class="btn-del" onclick="deleteDowntime(${d.id})">✕</button></td>
+        `;
+        dtb.appendChild(tr);
+      });
+
+      const ob = document.getElementById('obsListBody');
+      ob.innerHTML = state.observations.length ? '' : '<span style="color:#64748b;">Sin observaciones</span>';
+      state.observations.forEach(o => {
+        const p = document.createElement('div');
+        p.style.padding = '4px 0';
+        p.style.borderBottom = '1px solid #334155';
+        p.innerHTML = `<strong>[${o.hora} · ${o.linea} · ${o.snk}]</strong> ${o.nota}`;
+        ob.appendChild(p);
+      });
+
+      document.getElementById('dataModal').classList.add('open');
+    }
+
+    function closeModal() {
+      document.getElementById('dataModal').classList.remove('open');
+    }
+
+    function deleteTrip(id) {
+      if (!confirm('¿Eliminar este viaje?')) return;
+      state.trips = state.trips.filter(t => t.id !== id);
+      saveState();
+      renderForklifts();
+      openModal();
+    }
+
+    function deleteDowntime(id) {
+      if (!confirm('¿Eliminar este registro de parada?')) return;
+      state.downtimes = state.downtimes.filter(d => d.id !== id);
+      saveState();
+      renderDowntime();
+      openModal();
+    }
+
+    function resetAllData() {
+      if (!confirm('¿Seguro que deseas borrar todos los registros para iniciar un nuevo turno?')) return;
+      state.trips = [];
+      state.downtimes = [];
+      state.observations = [];
+      state.downtime = { status: 'idle', startTs: null, endTs: null };
+      state.forklifts.forEach(fk => {
+        fk.status = 'idle';
+        fk.startTs = null;
+        fk.endTs = null;
+      });
+      saveState();
+      renderForklifts();
+      renderDowntime();
+      closeModal();
+      showToast('Turno reiniciado');
+    }
+
+    // Export CSV directo
+    function exportCSV() {
+      if (state.trips.length === 0 && state.downtimes.length === 0 && state.observations.length === 0) {
+        showToast('No hay datos guardados para exportar');
+        return;
+      }
+      const safeDate = state.dateStr.replace(/\//g, '-');
+      let csv = `Fecha,${state.dateStr}\n\nLinea,Montacarga,Viaje,Inicio,Fin,Duracion_min,SNK\n`;
+      state.trips.forEach(t => {
+        csv += `"${t.linea}","${t.mtcgLabel}",${t.viaje},${t.inicio},${t.fin},${t.duracionMin},"${t.snk}"\n`;
+      });
+      if (state.downtimes.length > 0) {
+        csv += `\nPARADAS POR FALTA DE MONTACARGA\nLinea,Inicio,Fin,Duracion_min,SNK\n`;
+        state.downtimes.forEach(d => {
+          csv += `"${d.linea}",${d.inicio},${d.fin},${d.duracionMin},"${d.snk}"\n`;
+        });
+      }
+      if (state.observations.length > 0) {
+        csv += `\nOBSERVACIONES\nHora,Linea,SNK,Observacion\n`;
+        state.observations.forEach(o => {
+          csv += `${o.hora},"${o.linea}","${o.snk}","${o.nota.replace(/"/g, '""')}"\n`;
+        });
+      }
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = `Reporte_MTCG_${safeDate}.csv`;
+      link.click();
+      showToast('Archivo CSV descargado');
+    }
+
+    // Export Excel (.xlsx) con fallback a CSV
+    function exportExcel() {
+      if (state.trips.length === 0 && state.downtimes.length === 0 && state.observations.length === 0) {
+        showToast('No hay datos guardados para exportar');
+        return;
+      }
+
+      const safeDate = state.dateStr.replace(/\//g, '-');
+      const fileName = `Reporte_MTCG_${safeDate}.xlsx`;
+
+      if (typeof XLSX !== 'undefined') {
+        const wb = XLSX.utils.book_new();
+
+        const ws1Data = [
+          [`REPORTE DE FLUJO DE MONTACARGAS - FECHA: ${state.dateStr}`],
+          [],
+          ['Línea', 'Montacarga', 'Viaje #', 'Inicio', 'Fin', 'Duración (min)', 'Producto (SNK)']
+        ];
+        state.trips.forEach(t => {
+          ws1Data.push([t.linea, t.mtcgLabel, t.viaje, t.inicio, t.fin, t.duracionMin, t.snk]);
+        });
+        const ws1 = XLSX.utils.aoa_to_sheet(ws1Data);
+        XLSX.utils.book_append_sheet(wb, ws1, 'Viajes_MTCG');
+
+        const ws2Data = [
+          [`RESUMEN EJECUTIVO - FECHA: ${state.dateStr}`],
+          [],
+          ['Montacarga', 'Total Viajes', 'Promedio Duración (min)', 'Viaje Más Rápido (min)', 'Viaje Más Lento (min)']
+        ];
+        const groups = {};
+        state.trips.forEach(t => {
+          if (!groups[t.mtcgLabel]) groups[t.mtcgLabel] = [];
+          groups[t.mtcgLabel].push(t.duracionMin);
+        });
+        Object.keys(groups).forEach(k => {
+          const arr = groups[k];
+          const avg = Number((arr.reduce((a, b) => a + b, 0) / arr.length).toFixed(2));
+          ws2Data.push([k, arr.length, avg, Math.min(...arr), Math.max(...arr)]);
+        });
+        const ws2 = XLSX.utils.aoa_to_sheet(ws2Data);
+        XLSX.utils.book_append_sheet(wb, ws2, 'Resumen_MTCG');
+
+        const ws3Data = [
+          [`PARADAS POR FALTA DE MONTACARGA - FECHA: ${state.dateStr}`],
+          [],
+          ['Línea', 'Inicio Parada', 'Fin Parada', 'Duración Parada (min)', 'Producto Activo (SNK)']
+        ];
+        state.downtimes.forEach(d => {
+          ws3Data.push([d.linea, d.inicio, d.fin, d.duracionMin, d.snk]);
+        });
+        ws3Data.push([]);
+        ws3Data.push(['OBSERVACIONES DE LÍNEA']);
+        ws3Data.push(['Hora', 'Línea', 'Producto (SNK)', 'Observación']);
+        state.observations.forEach(o => {
+          ws3Data.push([o.hora, o.linea, o.snk, o.nota]);
+        });
+        const ws3 = XLSX.utils.aoa_to_sheet(ws3Data);
+        XLSX.utils.book_append_sheet(wb, ws3, 'Paradas_y_Observaciones');
+
+        XLSX.writeFile(wb, fileName);
+        showToast('Excel descargado correctamente');
+      } else {
+        exportCSV();
+      }
+    }
+
+    // Init
+    loadState();
+    renderSelectors();
+    renderForklifts();
+    renderDowntime();
+    updateBadges();
+  </script>
+</body>
+</html>
