@@ -7,7 +7,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="theme-color" content="#0f172a" />
   <title>Control MTCG · Planta</title>
-  <!-- SheetJS para exportación directa a Excel (.xlsx) con respaldo automático a CSV offline -->
+  <!-- SheetJS para exportación directa a Excel (.xlsx) con fórmulas nativas -->
   <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
   <style>
     :root {
@@ -397,7 +397,7 @@
       cursor: pointer;
     }
 
-    /* Fixed Bottom Bar */
+    /* Fixed Bottom Bar (Solo Ver Datos y Descargar Excel) */
     .bottom-bar {
       position: fixed;
       bottom: 0;
@@ -407,21 +407,21 @@
       border-top: 1px solid var(--card-border);
       padding: 10px;
       display: grid;
-      grid-template-columns: 1fr 1.1fr 1fr;
-      gap: 6px;
+      grid-template-columns: 1fr 1.4fr;
+      gap: 8px;
       z-index: 50;
     }
     .btn-footer {
       height: 44px;
       border-radius: 10px;
       border: none;
-      font-size: 12px;
+      font-size: 13px;
       font-weight: 800;
       cursor: pointer;
       display: flex;
       align-items: center;
       justify-content: center;
-      gap: 4px;
+      gap: 6px;
     }
     .btn-logs {
       background: var(--card);
@@ -431,10 +431,6 @@
     .btn-export-xlsx {
       background: #10b981;
       color: #052e16;
-    }
-    .btn-export-csv {
-      background: #38bdf8;
-      color: #0f172a;
     }
 
     /* Modal */
@@ -595,14 +591,11 @@
   <!-- BARRA INFERIOR FIJA -->
   <div class="bottom-bar">
     <button class="btn-footer btn-logs" onclick="openModal()">
-      <span>📋 Datos</span>
+      <span>📋 Ver Datos</span>
       <span id="totalCountBadge">(0)</span>
     </button>
     <button class="btn-footer btn-export-xlsx" onclick="exportExcel()">
-      <span>📥 Excel</span>
-    </button>
-    <button class="btn-footer btn-export-csv" onclick="exportCSV()">
-      <span>📄 CSV</span>
+      <span>📥 Descargar Excel (.xlsx)</span>
     </button>
   </div>
 
@@ -660,9 +653,8 @@
   </div>
 
   <script>
-    const STORAGE_KEY = 'coca_mtcg_tracker_v2';
+    const STORAGE_KEY = 'coca_mtcg_tracker_v3';
 
-    // Estados posibles por fila: 'idle' (listo), 'running' (verde encendido), 'stopped' (rojo encendido, esperando GUARDAR)
     let state = {
       appTitle: 'Control Flujo MTCG',
       dateStr: getTodayFormatted(),
@@ -699,6 +691,28 @@
       return d.toTimeString().split(' ')[0];
     }
 
+    // Convierte 'HH:MM:SS' a fracción numérica de día en Excel (0.0 a 1.0) para que las restas de hora funcionen nativamente
+    function clockStrToExcelSerial(timeStr) {
+      const parts = String(timeStr).split(':').map(Number);
+      if (parts.length < 2 || parts.some(isNaN)) return 0;
+      const h = parts[0] || 0;
+      const m = parts[1] || 0;
+      const s = parts[2] || 0;
+      return (h * 3600 + m * 60 + s) / 86400;
+    }
+
+    // Convierte índice de columna (0 -> A, 25 -> Z, 26 -> AA) a letra de Excel
+    function colIndexToLetter(colIdx) {
+      let temp = colIdx + 1;
+      let letter = '';
+      while (temp > 0) {
+        let mod = (temp - 1) % 26;
+        letter = String.fromCharCode(65 + mod) + letter;
+        temp = Math.floor((temp - mod) / 26);
+      }
+      return letter;
+    }
+
     function formatMMSS(totalSec) {
       const s = Math.max(0, Math.floor(totalSec));
       const mins = String(Math.floor(s / 60)).padStart(2, '0');
@@ -724,7 +738,7 @@
     }
 
     function loadState() {
-      const raw = localStorage.getItem(STORAGE_KEY);
+      const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('coca_mtcg_tracker_v2');
       if (raw) {
         try {
           const parsed = JSON.parse(raw);
@@ -806,9 +820,16 @@
 
     function setForkliftAlias(idx) {
       const fk = state.forklifts[idx];
-      const val = prompt(`Código o apodo para Montacarga ${fk.id} (ej. MC-14):`, fk.alias || '');
+      const val = prompt(`Código o apodo para Montacarga ${fk.id} (ej. MTCGP76):`, fk.alias || '');
       if (val !== null) {
         fk.alias = val.trim();
+        const updatedLabel = fk.alias ? `Montacarga ${fk.id} (${fk.alias})` : `Montacarga ${fk.id}`;
+        // Actualiza automáticamente los viajes previos de este montacargas para que no quede partido en dos grupos
+        state.trips.forEach(t => {
+          if (t.mtcgId === fk.id) {
+            t.mtcgLabel = updatedLabel;
+          }
+        });
         renderForklifts();
         saveState();
       }
@@ -881,7 +902,7 @@
       }
       const durationSec = Math.max(1, Math.round((fk.endTs - fk.startTs) / 1000));
       const durationMin = Number((durationSec / 60).toFixed(2));
-      const mtcgLabel = fk.alias ? `${fk.id} (${fk.alias})` : `Montacarga ${fk.id}`;
+      const mtcgLabel = fk.alias ? `Montacarga ${fk.id} (${fk.alias})` : `Montacarga ${fk.id}`;
       const existingCount = state.trips.filter(t => t.mtcgId === fk.id).length;
 
       state.trips.push({
@@ -901,7 +922,7 @@
       fk.startTs = null;
       fk.endTs = null;
       vibrate(60);
-      showToast(`Viaje #${existingCount + 1} guardado (${durationMin} min)`);
+      showToast(`Viaje #${existingCount + 1} guardado`);
       renderForklifts();
       saveState();
     }
@@ -919,7 +940,6 @@
         const row = document.createElement('div');
         row.className = 'mtcg-row';
 
-        // Col 1: MTCG ID + Apodo
         const idBtn = document.createElement('div');
         idBtn.className = 'mtcg-id-btn';
         idBtn.onclick = () => setForkliftAlias(idx);
@@ -929,7 +949,6 @@
           <span class="mtcg-trips">${tripCount} viajes</span>
         `;
 
-        // Col 2: INICIO + Semáforo Verde
         const startCol = document.createElement('div');
         startCol.className = 'action-col';
         startCol.innerHTML = `
@@ -940,7 +959,6 @@
           </button>
         `;
 
-        // Col 3: FIN + Semáforo Rojo
         const endCol = document.createElement('div');
         endCol.className = 'action-col';
         endCol.innerHTML = `
@@ -951,7 +969,6 @@
           </button>
         `;
 
-        // Col 4: DURACIÓN + Botón GUARDAR
         const durCol = document.createElement('div');
         durCol.className = 'dur-col';
         let durText = '00:00';
@@ -963,7 +980,7 @@
         } else if (isStopped && fk.startTs && fk.endTs) {
           const sec = Math.max(1, Math.round((fk.endTs - fk.startTs) / 1000));
           durText = formatMMSS(sec);
-          subLabel = (sec / 60).toFixed(2) + ' min';
+          subLabel = 'Detenido';
         }
 
         durCol.innerHTML = `
@@ -982,7 +999,7 @@
       });
     }
 
-    // Downtime (Falta de montacarga) con la misma lógica semáforo + guardar
+    // Downtime (Falta de montacarga)
     function startDowntime() {
       const dt = state.downtime;
       if (dt.status === 'running') {
@@ -1074,7 +1091,7 @@
       } else if (isStop && dt.startTs && dt.endTs) {
         const sec = Math.max(1, Math.round((dt.endTs - dt.startTs) / 1000));
         timerEl.textContent = formatMMSS(sec);
-        labelEl.textContent = (sec / 60).toFixed(2) + ' min';
+        labelEl.textContent = 'Detenido';
         saveBtn.className = 'btn-save-row ready-save';
       } else {
         timerEl.textContent = '00:00';
@@ -1118,7 +1135,6 @@
       document.getElementById('totalCountBadge').textContent = `(${total})`;
     }
 
-    // Live Tick every 500ms (solo actualiza los que estén en 'running')
     setInterval(() => {
       const now = Date.now();
       state.forklifts.forEach((fk, idx) => {
@@ -1221,101 +1237,205 @@
       showToast('Turno reiniciado');
     }
 
-    // Export CSV directo
-    function exportCSV() {
-      if (state.trips.length === 0 && state.downtimes.length === 0 && state.observations.length === 0) {
-        showToast('No hay datos guardados para exportar');
-        return;
-      }
-      const safeDate = state.dateStr.replace(/\//g, '-');
-      let csv = `Fecha,${state.dateStr}\n\nLinea,Montacarga,Viaje,Inicio,Fin,Duracion_min,SNK\n`;
-      state.trips.forEach(t => {
-        csv += `"${t.linea}","${t.mtcgLabel}",${t.viaje},${t.inicio},${t.fin},${t.duracionMin},"${t.snk}"\n`;
-      });
-      if (state.downtimes.length > 0) {
-        csv += `\nPARADAS POR FALTA DE MONTACARGA\nLinea,Inicio,Fin,Duracion_min,SNK\n`;
-        state.downtimes.forEach(d => {
-          csv += `"${d.linea}",${d.inicio},${d.fin},${d.duracionMin},"${d.snk}"\n`;
-        });
-      }
-      if (state.observations.length > 0) {
-        csv += `\nOBSERVACIONES\nHora,Linea,SNK,Observacion\n`;
-        state.observations.forEach(o => {
-          csv += `${o.hora},"${o.linea}","${o.snk}","${o.nota.replace(/"/g, '""')}"\n`;
-        });
-      }
-      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-      const link = document.createElement('a');
-      link.href = URL.createObjectURL(blob);
-      link.download = `Reporte_MTCG_${safeDate}.csv`;
-      link.click();
-      showToast('Archivo CSV descargado');
-    }
-
-    // Export Excel (.xlsx) con fallback a CSV
+    // Export Excel (.xlsx) con bloques separados por montacarga y 100% referenciado con fórmulas
     function exportExcel() {
       if (state.trips.length === 0 && state.downtimes.length === 0 && state.observations.length === 0) {
         showToast('No hay datos guardados para exportar');
         return;
       }
 
+      if (typeof XLSX === 'undefined') {
+        alert('Conéctate un segundo a internet para cargar el motor de Excel (.xlsx) y vuelve a presionar Descargar Excel.');
+        return;
+      }
+
       const safeDate = state.dateStr.replace(/\//g, '-');
       const fileName = `Reporte_MTCG_${safeDate}.xlsx`;
+      const wb = XLSX.utils.book_new();
 
-      if (typeof XLSX !== 'undefined') {
-        const wb = XLSX.utils.book_new();
+      // Obtener líneas únicas utilizadas en el turno para ponerlas en el encabezado (sin repetirlas en cada fila)
+      const lineasUsadas = [...new Set(state.trips.map(t => t.linea))];
+      const lineaHeader = lineasUsadas.length > 0 ? lineasUsadas.join(' / ') : state.activeLine;
 
-        const ws1Data = [
-          [`REPORTE DE FLUJO DE MONTACARGAS - FECHA: ${state.dateStr}`],
-          [],
-          ['Línea', 'Montacarga', 'Viaje #', 'Inicio', 'Fin', 'Duración (min)', 'Producto (SNK)']
-        ];
-        state.trips.forEach(t => {
-          ws1Data.push([t.linea, t.mtcgLabel, t.viaje, t.inicio, t.fin, t.duracionMin, t.snk]);
-        });
-        const ws1 = XLSX.utils.aoa_to_sheet(ws1Data);
-        XLSX.utils.book_append_sheet(wb, ws1, 'Viajes_MTCG');
+      // =========================================================================
+      // HOJA 1: Viajes_MTCG (Bloques paralelos lado a lado por cada Montacarga)
+      // =========================================================================
+      const ws1 = {};
+      const merges1 = [];
 
-        const ws2Data = [
-          [`RESUMEN EJECUTIVO - FECHA: ${state.dateStr}`],
-          [],
-          ['Montacarga', 'Total Viajes', 'Promedio Duración (min)', 'Viaje Más Rápido (min)', 'Viaje Más Lento (min)']
-        ];
-        const groups = {};
-        state.trips.forEach(t => {
-          if (!groups[t.mtcgLabel]) groups[t.mtcgLabel] = [];
-          groups[t.mtcgLabel].push(t.duracionMin);
-        });
-        Object.keys(groups).forEach(k => {
-          const arr = groups[k];
-          const avg = Number((arr.reduce((a, b) => a + b, 0) / arr.length).toFixed(2));
-          ws2Data.push([k, arr.length, avg, Math.min(...arr), Math.max(...arr)]);
-        });
-        const ws2 = XLSX.utils.aoa_to_sheet(ws2Data);
-        XLSX.utils.book_append_sheet(wb, ws2, 'Resumen_MTCG');
+      // Encabezado general (Fila 1)
+      ws1['B1'] = { t: 's', v: `REPORTE DE FLUJO DE MONTACARGAS — ${lineaHeader.toUpperCase()} — FECHA: ${state.dateStr}` };
 
-        const ws3Data = [
-          [`PARADAS POR FALTA DE MONTACARGA - FECHA: ${state.dateStr}`],
-          [],
-          ['Línea', 'Inicio Parada', 'Fin Parada', 'Duración Parada (min)', 'Producto Activo (SNK)']
-        ];
-        state.downtimes.forEach(d => {
-          ws3Data.push([d.linea, d.inicio, d.fin, d.duracionMin, d.snk]);
-        });
-        ws3Data.push([]);
-        ws3Data.push(['OBSERVACIONES DE LÍNEA']);
-        ws3Data.push(['Hora', 'Línea', 'Producto (SNK)', 'Observación']);
-        state.observations.forEach(o => {
-          ws3Data.push([o.hora, o.linea, o.snk, o.nota]);
-        });
-        const ws3 = XLSX.utils.aoa_to_sheet(ws3Data);
-        XLSX.utils.book_append_sheet(wb, ws3, 'Paradas_y_Observaciones');
+      // Agrupar viajes por mtcgId manteniendo el orden de montacargas
+      const groupedMap = new Map();
+      state.forklifts.forEach(fk => {
+        const fkTrips = state.trips.filter(t => t.mtcgId === fk.id);
+        if (fkTrips.length > 0) {
+          const title = fk.alias ? `Montacarga ${fk.id} (${fk.alias})` : `Montacarga ${fk.id}`;
+          groupedMap.set(fk.id, { title, trips: fkTrips });
+        }
+      });
+      // Por si hubiera algún viaje con otro id
+      state.trips.forEach(t => {
+        if (!groupedMap.has(t.mtcgId)) {
+          groupedMap.set(t.mtcgId, { title: t.mtcgLabel, trips: [] });
+        }
+        const entry = groupedMap.get(t.mtcgId);
+        if (!entry.trips.includes(t)) entry.trips.push(t);
+      });
 
-        XLSX.writeFile(wb, fileName);
-        showToast('Excel descargado correctamente');
-      } else {
-        exportCSV();
+      const blocksMeta = []; // Guardará coordenadas exactas para referenciar desde Resumen_MTCG
+      let blockIdx = 0;
+      let maxRowUsed = 5;
+
+      groupedMap.forEach((group, mtcgId) => {
+        // Cada bloque ocupa 5 columnas: Viaje | Inicio | Fin | Duración (min) | Snk
+        // Columna inicial: B (idx 1), luego H (idx 7), N (idx 13), T (idx 19)... dejando 1 columna vacía entre bloques
+        const startCol = 1 + blockIdx * 6;
+        const cViaje = colIndexToLetter(startCol);
+        const cInicio = colIndexToLetter(startCol + 1);
+        const cFin = colIndexToLetter(startCol + 2);
+        const cDur = colIndexToLetter(startCol + 3);
+        const cSnk = colIndexToLetter(startCol + 4);
+
+        // Fila 3: Título combinado del Montacarga (ej. B3:F3)
+        ws1[`${cViaje}3`] = { t: 's', v: group.title };
+        merges1.push({ s: { r: 2, c: startCol }, e: { r: 2, c: startCol + 4 } });
+
+        // Fila 4: Cabeceras de columnas
+        ws1[`${cViaje}4`] = { t: 's', v: 'Viaje' };
+        ws1[`${cInicio}4`] = { t: 's', v: 'Inicio' };
+        ws1[`${cFin}4`] = { t: 's', v: 'Fin' };
+        ws1[`${cDur}4`] = { t: 's', v: 'Duración (min)' };
+        ws1[`${cSnk}4`] = { t: 's', v: 'Snk' };
+
+        const firstDataRow = 5;
+        group.trips.forEach((t, i) => {
+          const r = firstDataRow + i;
+          ws1[`${cViaje}${r}`] = { t: 'n', v: i + 1 };
+          // Horas como seriales numéricos reales de Excel con formato hh:mm:ss
+          ws1[`${cInicio}${r}`] = { t: 'n', v: clockStrToExcelSerial(t.inicio), z: 'hh:mm:ss' };
+          ws1[`${cFin}${r}`] = { t: 'n', v: clockStrToExcelSerial(t.fin), z: 'hh:mm:ss' };
+          // Fórmula referenciada: (Fin - Inicio) * 1440 minutos por día
+          ws1[`${cDur}${r}`] = { t: 'n', f: `=(${cFin}${r}-${cInicio}${r})*1440`, z: '0.00' };
+          ws1[`${cSnk}${r}`] = { t: 's', v: t.snk };
+        });
+
+        const lastDataRow = firstDataRow + group.trips.length - 1;
+        const avgRow = lastDataRow + 2;
+
+        // Fila de Promedio debajo de cada bloque con fórmula AVERAGE
+        ws1[`${cInicio}${avgRow}`] = { t: 's', v: 'Promedio' };
+        ws1[`${cDur}${avgRow}`] = { t: 'n', f: `=AVERAGE(${cDur}${firstDataRow}:${cDur}${lastDataRow})`, z: '0.00' };
+
+        if (avgRow > maxRowUsed) maxRowUsed = avgRow;
+
+        blocksMeta.push({
+          titleCell: `${cViaje}3`,
+          durRange: `${cDur}${firstDataRow}:${cDur}${lastDataRow}`,
+          avgCell: `${cDur}${avgRow}`
+        });
+
+        blockIdx++;
+      });
+
+      const lastColIdx = Math.max(6, blockIdx * 6);
+      ws1['!ref'] = `A1:${colIndexToLetter(lastColIdx)}${maxRowUsed + 2}`;
+      ws1['!merges'] = merges1;
+
+      // Ajustar anchos de columnas en Viajes_MTCG
+      const cols1 = [{ wch: 3 }];
+      for (let b = 0; b < blockIdx; b++) {
+        cols1.push({ wch: 7 }, { wch: 11 }, { wch: 11 }, { wch: 15 }, { wch: 15 }, { wch: 3 });
       }
+      ws1['!cols'] = cols1;
+      XLSX.utils.book_append_sheet(wb, ws1, 'Viajes_MTCG');
+
+      // =========================================================================
+      // HOJA 2: Resumen_MTCG (100% Referenciado mediante fórmulas a Viajes_MTCG)
+      // =========================================================================
+      const ws2 = {};
+      ws2['B1'] = { t: 's', v: `RESUMEN EJECUTIVO — ${lineaHeader.toUpperCase()} — FECHA: ${state.dateStr}` };
+      ws2['B3'] = { t: 's', v: 'Montacarga' };
+      ws2['C3'] = { t: 's', v: 'Total Viajes' };
+      ws2['D3'] = { t: 's', v: 'Promedio Duración (min)' };
+      ws2['E3'] = { t: 's', v: 'Viaje Más Rápido (min)' };
+      ws2['F3'] = { t: 's', v: 'Viaje Más Lento (min)' };
+
+      blocksMeta.forEach((bm, idx) => {
+        const r = 4 + idx;
+        ws2[`B${r}`] = { t: 's', f: `=Viajes_MTCG!${bm.titleCell}` };
+        ws2[`C${r}`] = { t: 'n', f: `=COUNT(Viajes_MTCG!${bm.durRange})`, z: '0' };
+        ws2[`D${r}`] = { t: 'n', f: `=AVERAGE(Viajes_MTCG!${bm.durRange})`, z: '0.00' };
+        ws2[`E${r}`] = { t: 'n', f: `=MIN(Viajes_MTCG!${bm.durRange})`, z: '0.00' };
+        ws2[`F${r}`] = { t: 'n', f: `=MAX(Viajes_MTCG!${bm.durRange})`, z: '0.00' };
+      });
+
+      const lastSumRow = 4 + Math.max(0, blocksMeta.length - 1);
+      if (blocksMeta.length > 0) {
+        const totRow = lastSumRow + 1;
+        ws2[`B${totRow}`] = { t: 's', v: 'TOTAL / PROMEDIO GENERAL' };
+        ws2[`C${totRow}`] = { t: 'n', f: `=SUM(C4:C${lastSumRow})`, z: '0' };
+        ws2[`D${totRow}`] = { t: 'n', f: `=AVERAGE(D4:D${lastSumRow})`, z: '0.00' };
+        ws2[`E${totRow}`] = { t: 'n', f: `=MIN(E4:E${lastSumRow})`, z: '0.00' };
+        ws2[`F${totRow}`] = { t: 'n', f: `=MAX(F4:F${lastSumRow})`, z: '0.00' };
+        ws2['!ref'] = `A1:G${totRow + 1}`;
+      } else {
+        ws2['!ref'] = 'A1:G5';
+      }
+
+      ws2['!cols'] = [{ wch: 3 }, { wch: 24 }, { wch: 14 }, { wch: 24 }, { wch: 22 }, { wch: 22 }];
+      XLSX.utils.book_append_sheet(wb, ws2, 'Resumen_MTCG');
+
+      // =========================================================================
+      // HOJA 3: Paradas_y_Observaciones (Con duración referenciada por fórmula)
+      // =========================================================================
+      const ws3 = {};
+      ws3['B1'] = { t: 's', v: `PARADAS POR FALTA DE MONTACARGA — ${lineaHeader.toUpperCase()} — FECHA: ${state.dateStr}` };
+      ws3['B3'] = { t: 's', v: 'Inicio Parada' };
+      ws3['C3'] = { t: 's', v: 'Fin Parada' };
+      ws3['D3'] = { t: 's', v: 'Duración Parada (min)' };
+      ws3['E3'] = { t: 's', v: 'Producto Activo (SNK)' };
+
+      let r3 = 4;
+      if (state.downtimes.length > 0) {
+        state.downtimes.forEach((d, idx) => {
+          const row = r3 + idx;
+          ws3[`B${row}`] = { t: 'n', v: clockStrToExcelSerial(d.inicio), z: 'hh:mm:ss' };
+          ws3[`C${row}`] = { t: 'n', v: clockStrToExcelSerial(d.fin), z: 'hh:mm:ss' };
+          ws3[`D${row}`] = { t: 'n', f: `=(C${row}-B${row})*1440`, z: '0.00' };
+          ws3[`E${row}`] = { t: 's', v: d.snk };
+        });
+        const endDtRow = r3 + state.downtimes.length - 1;
+        const sumDtRow = endDtRow + 1;
+        ws3[`C${sumDtRow}`] = { t: 's', v: 'Total Parada (min)' };
+        ws3[`D${sumDtRow}`] = { t: 'n', f: `=SUM(D${r3}:D${endDtRow})`, z: '0.00' };
+        r3 = sumDtRow + 3;
+      } else {
+        r3 = 6;
+      }
+
+      ws3[`B${r3}`] = { t: 's', v: 'OBSERVACIONES DE LÍNEA' };
+      ws3[`B${r3 + 1}`] = { t: 's', v: 'Hora' };
+      ws3[`C${r3 + 1}`] = { t: 's', v: 'Línea' };
+      ws3[`D${r3 + 1}`] = { t: 's', v: 'Producto (SNK)' };
+      ws3[`E${r3 + 1}`] = { t: 's', v: 'Observación' };
+
+      state.observations.forEach((o, idx) => {
+        const row = r3 + 2 + idx;
+        ws3[`B${row}`] = { t: 'n', v: clockStrToExcelSerial(o.hora), z: 'hh:mm:ss' };
+        ws3[`C${row}`] = { t: 's', v: o.linea };
+        ws3[`D${row}`] = { t: 's', v: o.snk };
+        ws3[`E${row}`] = { t: 's', v: o.nota };
+      });
+
+      const finalRow3 = r3 + 2 + Math.max(1, state.observations.length);
+      ws3['!ref'] = `A1:F${finalRow3}`;
+      ws3['!cols'] = [{ wch: 3 }, { wch: 15 }, { wch: 15 }, { wch: 22 }, { wch: 55 }];
+      XLSX.utils.book_append_sheet(wb, ws3, 'Paradas_y_Observaciones');
+
+      XLSX.writeFile(wb, fileName);
+      showToast('Excel descargado con fórmulas');
     }
 
     // Init
